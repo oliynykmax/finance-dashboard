@@ -29,7 +29,7 @@ jobs:
           test "$GITHUB_ACTOR" = "$OWNER"
           test "$TRIGGERING_ACTOR" = "$OWNER"
           test "$EXPECTED_SHA" = "$GITHUB_SHA"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tools -p 'test_release.py'
@@ -50,11 +50,10 @@ jobs:
         run: python3 tools/release.py --version "$VERSION" --ref "$GITHUB_SHA" --output "$RUNNER_TEMP/finance-release"
       - name: Verify file checksums
         run: (cd "$RUNNER_TEMP/finance-release" && sha256sum --check SHA256SUMS)
-      - name: Upload release candidate for owner review
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
+      - name: Upload verified release candidate or rehearsal
+        uses: actions/upload-artifact@v7
         with:
-          name: finance-dashboard-release
+          name: ${{ github.event_name == 'workflow_dispatch' && 'finance-dashboard-release' || 'finance-dashboard-rehearsal' }}
           path: ${{ runner.temp }}/finance-release/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ github.event_name == 'workflow_dispatch' && 7 || 1 }}

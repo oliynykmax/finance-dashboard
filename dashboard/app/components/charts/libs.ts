@@ -96,7 +96,7 @@ export interface Leaflet {
 export const D3_SCRIPT = "/vendor/d3.js";
 const LEAFLET_SCRIPT = "/vendor/leaflet.js";
 const CLUSTER_SCRIPT = "/vendor/leaflet.markercluster.js";
-const LEAFLET_STYLES = ["/vendor/leaflet.css", "/vendor/MarkerCluster.css"];
+const LEAFLET_STYLES = ["/vendor/leaflet.css"];
 // Adds a script or stylesheet to the page and settles once it has loaded or failed. A library that fails to load
 // leaves its global unset, which the map reports on the page.
 const added = (node: HTMLScriptElement | HTMLLinkElement, place: (node: Node) => void) =>
