@@ -2,6 +2,7 @@ package org.familyfinance.app
 
 import android.R
 import android.app.Dialog
+import android.app.DatePickerDialog
 import android.content.Context
 import android.content.DialogInterface
 import android.content.res.ColorStateList
@@ -45,6 +46,12 @@ internal class PaymentDetail(
     var saveEdits: Consumer<JSONObject>? = null
     private val originalExcluded = payment.optBoolean("excludedFromAnalytics")
     private var excluded = originalExcluded
+    private val originalDate = payment.optString("date")
+    private val automaticDate = payment.optString("dateBeforeOverride").ifEmpty { originalDate }
+    private val initialOverride = if (payment.optString("dateBeforeOverride").isNotEmpty()) originalDate else null
+    private var dateDraft = initialOverride
+    private val reportDate: String get() = dateDraft ?: automaticDate
+    private fun dateChanged() = dateDraft != initialOverride
     private var saveButton: TextView? = null
     var searchMerchants: Consumer<Consumer<JSONArray?>?>? = null
     var categories: MutableList<String> = mutableListOf()
@@ -210,7 +217,7 @@ internal class PaymentDetail(
                 ) + " " + unit, 14, a.muted, false
             )
         )
-        numbers.addView(a.text(date(payment.optString("date")), 14, a.muted, false))
+        numbers.addView(a.text(date(reportDate), 14, a.muted, false))
         if (payment.optBoolean("pending")) numbers.addView(a.text("Pending at the bank", 14, a.muted, true))
         if (payment.optBoolean("deleted")) numbers.addView(a.text("Deleted", 14, danger, true))
         hero.addView(numbers)
@@ -240,14 +247,17 @@ internal class PaymentDetail(
         val meta = group()
         row(meta, "Account", payment.optString("label"), a.glyph("landmark", a.muted), null, a.ink)
         row(meta, "Paid by", owner, a.glyph("person", a.muted), null, a.ink)
-        if (!payment.optString("paid").isEmpty()) row(
-            meta,
-            "Paid on",
-            date(payment.optString("paid"))!!,
-            null,
-            null,
-            a.ink
-        )
+
+        if (saveEdits != null && (flow == "expense" || flow == "income")) {
+            row(meta, "Reporting date", date(reportDate) ?: reportDate, null,
+                if (saving) null else Runnable { pickReportDate() }, a.ink)
+            if (dateDraft != null) row(
+                meta, "Reset date", date(automaticDate) ?: automaticDate, null,
+                if (saving) null else Runnable { dateDraft = null; details() }, a.ink
+            )
+        }
+        val paidOn = payment.optString("paid").ifEmpty { automaticDate }
+        if (paidOn.isNotEmpty()) row(meta, if (payment.optBoolean("pending")) "Bank date" else "Paid on", date(paidOn) ?: paidOn, null, null, a.ink)
         if (!error!!.isEmpty()) {
             a.space(body!!, 12)
             body!!.addView(a.text(error, 14, danger, true))
@@ -256,6 +266,14 @@ internal class PaymentDetail(
             saveButton = primary(if (saving) "Saving…" else "Save changes", Runnable { this.submit() }, changed() && !saving)
         }
         if (restore != null) primary("Restore payment", restore)
+    }
+
+    private fun pickReportDate() {
+        val start = runCatching { LocalDate.parse(reportDate) }.getOrElse { LocalDate.now() }
+        DatePickerDialog(a, { _, year, month, day ->
+            dateDraft = LocalDate.of(year, month + 1, day).toString().takeUnless { it == automaticDate }
+            details()
+        }, start.year, start.monthValue - 1, start.dayOfMonth).show()
     }
 
     private fun analyticsSwitch(group: LinearLayout) {
@@ -439,7 +457,7 @@ internal class PaymentDetail(
     }
 
     private fun changed(): Boolean {
-        return merchantChanged() || categoryChanged() || excluded != originalExcluded
+        return merchantChanged() || categoryChanged() || excluded != originalExcluded || dateChanged()
     }
 
     private fun submit() {
@@ -472,6 +490,7 @@ internal class PaymentDetail(
         } else if (categoryChanged()) changes.put(Parity.Companion.obj("target", row, "category", pickedCategory))
         val payload = JSONObject().put("changes", changes)
         if (excluded != originalExcluded) payload.put("analyticsExclusion", Parity.Companion.obj("id", id, "excluded", excluded))
+        if (dateChanged()) payload.put("paymentDate", Parity.Companion.obj("id", id, "date", dateDraft))
         if (categoryChanged() && all && !merchantChanged() && !reset) {
             a.dialog().setTitle("Categorize all payments here?")
                 .setMessage("This also applies to future payments at " + name + ".")

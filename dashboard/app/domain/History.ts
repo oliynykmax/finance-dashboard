@@ -29,7 +29,7 @@ export function monthTotals(
 ): Array<MonthTotals> {
   const earned = new Map<string, number>();
   for (const t of analyticsTransactions(txns)) {
-    if (t.flow !== "income" || !counts(member, t.owner) || t.date > today) continue;
+    if (t.flow !== "income" || !counts(member, t.owner) || t.date > today || (t.dateBeforeOverride && t.paid > today)) continue;
     const month = t.date.slice(0, 7);
     earned.set(month, (earned.get(month) ?? 0) + Math.round(t.amount * 100));
   }

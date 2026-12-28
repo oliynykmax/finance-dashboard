@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Override an individual payment’s reporting date from its details, or reset to automatic. Bank dates and balances are preserved; prepaid allocations count toward the chosen month’s budget.
+
 ## [1.1.2] - 2026-12-25
 
 - Fix household TOML compilation in the Cloudflare Worker bundle and verify the actual Worker entry without credentials.

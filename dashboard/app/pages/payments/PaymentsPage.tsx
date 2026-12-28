@@ -295,7 +295,7 @@ const PaymentRow = (props: {
           {joinText([
             `${kind} | `,
             logo && <img src={logo} alt="" />,
-            (props.data.model.accounts[t.account]?.bank || t.account) + (t.pending ? " · pending" : "") + (t.excludedFromAnalytics ? " · Excluded from analytics" : ""),
+            (props.data.model.accounts[t.account]?.bank || t.account) + (t.pending ? " · pending" : "") + (t.excludedFromAnalytics ? " · Excluded from analytics" : "") + (t.dateBeforeOverride ? " · Date overridden" : ""),
           ])}
         </div>
       </div>

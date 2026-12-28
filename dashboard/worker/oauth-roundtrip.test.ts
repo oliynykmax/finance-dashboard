@@ -285,6 +285,21 @@ test("fresh database: OIDC sign-in, OAuth consent and MCP / Android read-write-u
     expect(model().txns.find(t => t.id === "fixture-only")).toMatchObject({ category: "Groceries", excludedFromAnalytics: true });
     expect((await android(writer, "payment-edits", { changes: edits, analyticsExclusion: { id: "fixture-only", excluded: false } })).status).toBe(200);
     expect(model().txns.find(t => t.id === "fixture-only")?.excludedFromAnalytics).toBeUndefined();
+    const raw = db.query("SELECT row FROM txns").get();
+    const dateDraft = { changes: [], paymentDate: { id: "fixture-only", date: "2027-01-10" } };
+    expect((await android(reader, "payment-edits", dateDraft)).status).toBe(403);
+    expect((await android(writer, "payment-edits", { ...dateDraft, paymentDate: { id: "fixture-only", date: "2027-02-29" } })).status).toBe(422);
+    expect((await android(writer, "payment-edits", { ...dateDraft, paymentDate: { id: "unknown", date: "2027-01-10" } })).status).toBe(422);
+    expect(model().txns[0].date).toBe(row.date);
+    expect((await android(writer, "payment-edits", dateDraft)).status).toBe(200);
+    expect(model().txns[0]).toMatchObject({date: "2027-01-10", paid: row.date, dateBeforeOverride: row.date, category: "Transport"});
+    const paymentFilter = { owner: "", search: "", type: "", month: "2027-01", account: "", category: "", place: "", merchant: "", offset: 0 };
+    const page = await android(reader, "payments", paymentFilter);
+    expect(await page.json()).toMatchObject({ data: { shown: [{id: "fixture-only", date: "2027-01-10", paid: row.date, dateBeforeOverride: row.date}] } });
+    expect((await android(writer, "payment-edits", { changes: [], paymentDate: { id: "fixture-only", date: null } })).status).toBe(200);
+    expect(model().txns[0]).toMatchObject({date: row.date, paid: "", category: "Transport"});
+    expect(model().txns[0].dateBeforeOverride).toBeUndefined();
+    expect(db.query("SELECT row FROM txns").get()).toEqual(raw);
     const mcp = async (method: string, params: unknown, id: number) => {
       const response = await request(
         new Request(resource, {

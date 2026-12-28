@@ -16,7 +16,7 @@ import {
   shiftMonth,
   withItemChanges,
 } from "./Planning.ts";
-import { monthSpending } from "./Spending.ts";
+import { monthSpending, prepaidAllocationCents } from "./Spending.ts";
 
 test("typed euros become cents; an empty field is no plan and other text is not an amount", () => {
   expect(parseEuros("120")).toBe(12000);
@@ -69,6 +69,19 @@ test("actuals use Analytics spending: refunds net out, later days and other mont
     { category: "Groceries", amount: 80 },
     { category: "Pet care", amount: 15.5 },
   ]);
+});
+
+test("Planning immediately deducts recorded future allocations; daily analytics keeps the effective date cutoff", () => {
+  const ticket = {...txn("2027-01-21", "Transport", -42.75), paid: "2026-12-20", dateBeforeOverride: "2026-12-20"};
+  const pending = {...ticket, amount: -2, pending: true as const};
+  const excluded = {...ticket, amount: -3, excludedFromAnalytics: true as const};
+  const rows = [ticket, pending, excluded, txn("2027-01-21", "Transport", -50)];
+  expect(monthSpending(rows, "all", "2026-12", "2026-12-20", true)).toEqual([]);
+  expect(monthSpending(rows, "all", "2027-01", "2026-12-20")).toEqual([]);
+  expect(monthSpending(rows, "all", "2027-01", "2026-12-20", true)).toEqual([{category: "Transport", amount: 44.75}]);
+  expect(prepaidAllocationCents(rows, "2027-01", "2026-12-20")).toBe(4475);
+  expect(monthSpending([ticket], "all", "2027-01", "2027-01-21", true)).toEqual([{category: "Transport", amount: 42.75}]);
+  expect(prepaidAllocationCents([ticket], "2027-01", "2027-01-21")).toBe(0);
 });
 
 test("the household total counts unplanned categories and tells zero apart from no plan", () => {

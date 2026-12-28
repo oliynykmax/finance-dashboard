@@ -2139,6 +2139,19 @@
         outline-offset: -2px;
         border-radius: 12px;
       }
+      .ed-date-row { grid-template-columns: 32px minmax(0, 1fr); }
+      .ed-date-row input {
+        max-width: 100%;
+        min-width: 0;
+        min-height: 36px;
+        margin: 4px 0;
+        padding: 4px 8px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--sunken);
+        color: var(--fg);
+        font: inherit;
+      }
       .ed-row .k {
         display: block;
         color: var(--muted-fg);

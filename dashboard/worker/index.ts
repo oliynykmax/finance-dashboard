@@ -23,6 +23,7 @@ import { bybitBalance, bybitCardHistory } from "./bybit.ts";
 import { refreshFeed } from "./feed-refresh.ts";
 import { reconcileNordea } from "./nordea.ts";
 import { upsertTxnQuery } from "./txns.ts";
+import { parsePaymentDateChange, paymentDateEdit } from "../core/payment-date.ts";
 import { type Balances, wealthStore } from "./wealth.ts";
 import { analyticsExclusionWrite, parseAnalyticsExclusionChange, readAnalyticsExclusionsQuery } from "./analytics-exclusions.ts";
 import { deletedWrite, parseDeletedChange, readDeletedQuery } from "./deleted.ts";
@@ -368,7 +369,7 @@ export default Cloudflare.Worker(
     const saveEdits = (req: Request, email: string) =>
       Effect.gen(function* () {
         if (!req.headers.get("content-type")?.startsWith("application/json")) return json(`{"error":"expected JSON"}`, 415);
-        const body = (yield* Effect.promise(() => req.json().catch(() => null))) as { changes?: unknown; logo?: unknown; analyticsExclusion?: unknown } | null;
+        const body = (yield* Effect.promise(() => req.json().catch(() => null))) as { changes?: unknown; logo?: unknown; analyticsExclusion?: unknown; paymentDate?: unknown } | null;
         const changes = Array.isArray(body?.changes) ? (body.changes as Array<{ target?: unknown; category?: unknown }>) : [];
         const valid = (c: { target?: unknown; category?: unknown }) =>
           typeof c.target === "string" &&
@@ -379,17 +380,23 @@ export default Cloudflare.Worker(
               (c.target.startsWith("name:") || c.category.trim().length <= 40)));
         const logo = parseMerchantLogo(body?.logo);
         const exclusion = parseAnalyticsExclusionChange(body?.analyticsExclusion);
-        if ((!changes.length && !logo && !exclusion) || changes.length > 10 || !changes.every((c) => c && valid(c)) ||
+        const dateChange = parsePaymentDateChange(body?.paymentDate);
+        if ((!changes.length && !logo && !exclusion && !dateChange) || changes.length > 10 || !changes.every((c) => c && valid(c)) ||
             (body?.changes !== undefined && !Array.isArray(body.changes)) ||
-            (body?.logo !== undefined && !logo) || (body?.analyticsExclusion !== undefined && !exclusion))
+            (body?.logo !== undefined && !logo) || (body?.analyticsExclusion !== undefined && !exclusion) || (body?.paymentDate !== undefined && !dateChange))
           return json(`{"error":"invalid change"}`, 400);
-        if (exclusion) {
-          const existing = yield* db.prepare("SELECT id FROM txns WHERE id = ?").bind(exclusion.id).all<{id: string}>();
+        for (const change of [exclusion, dateChange]) {
+          if (!change) continue;
+          const existing = yield* db.prepare("SELECT id FROM txns WHERE id = ?").bind(change.id).all<{id: string}>();
           if (!existing.results.length) return json(`{"error":"payment not found"}`, 404);
         }
         const at = new Date().toISOString();
         const writes = changes.map((c) => editWrite(c.target as string, c.category as string | null, email, at));
         if (logo) writes.push(merchantLogoWrite(logo));
+        if (dateChange) {
+          const { target, category } = paymentDateEdit(dateChange);
+          writes.push(editWrite(target, category, email, at));
+        }
         if (exclusion) {
           const write = analyticsExclusionWrite(exclusion, email, at);
           writes.push(db.prepare(write.sql).bind(...write.params));

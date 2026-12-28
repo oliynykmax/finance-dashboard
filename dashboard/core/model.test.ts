@@ -199,3 +199,26 @@ test("operator-local rules classify transfers and historical event income withou
   expect(model.txns.find((t) => t.id === debit.id)).toMatchObject({ flow: "transfer", peer: SECONDARY_ID });
   expect(model.txns.find((t) => t.id === credit.id)).toMatchObject({ flow: "income", category: "Wedding gifts" });
 });
+
+test("payment-date override is reversible, preserves the bank date and independent category", () => {
+  const raw = transferRow("prepaid-ticket", accountFor("revolut", SECONDARY_ID), "Example Transport", -42.75, { date: "2026-12-20" });
+  const rules = { ...transferRules, merchants: { [raw.merchant]: { category: "Transport" } } };
+  const edits = [
+    { target: "row:prepaid-ticket", category: "Travel & hotels", email: "test@example.test", at: "2026-12-20" },
+    { target: "date:prepaid-ticket", category: "2027-01-21", email: "test@example.test", at: "2026-12-20" },
+  ];
+  const before = buildModel([raw], rules, { today: "2026-12-20", edits: edits.slice(0, 1) });
+  const after = buildModel([raw], rules, { today: "2026-12-20", edits });
+  expect(after.txns[0]).toMatchObject({ date: "2027-01-21", paid: "2026-12-20", dateBeforeOverride: "2026-12-20", category: "Travel & hotels", amount: -42.75 });
+  expect(after.spending).not.toContain("2027-01-21");
+  expect(after.accounts).toEqual(before.accounts);
+  expect(raw.date).toBe("2026-12-20");
+  const rebook = { ...rules, rebook: [{ note: "Prior period", row: {id: raw.id}, month: "2026-11" }] };
+  const layered = buildModel([raw], rebook, { edits });
+  expect(layered.txns[0]).toMatchObject({ date: "2027-01-21", paid: "2026-12-20", dateBeforeOverride: "2026-11-30" });
+  expect(buildModel([raw], rebook, { edits: edits.slice(0, 1) }).txns[0]).toMatchObject({ date: "2026-11-30", paid: "2026-12-20" });
+  const bad = buildModel([raw], rules, { edits: [{ ...edits[1], category: "2027-02-29" }] });
+  expect(bad.txns[0].date).toBe(raw.date);
+  expect(bad.spending).not.toContain("2027-02-29");
+  expect(buildModel([raw], rules, { today: "2026-12-20", edits: edits.slice(0, 1) })).toEqual(before);
+});

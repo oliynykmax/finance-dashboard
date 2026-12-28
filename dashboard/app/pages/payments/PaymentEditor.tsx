@@ -1,4 +1,5 @@
 import { reporting } from "../../../core/reporting.ts";
+import { isPaymentDate, type PaymentDateChange } from "../../../core/payment-date.ts";
 import { ownerColor, ownerInk } from "../../domain/Identity.ts";
 import { createEffect, createMemo, createSignal, flush, For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
@@ -18,11 +19,11 @@ interface Change {
 }
 
 // Saves category choices to the Worker's edits table.
-async function saveEdits(changes: ReadonlyArray<Change>, logo?: MerchantLogo, analyticsExclusion?: { id: string; excluded: boolean }) {
+async function saveEdits(changes: ReadonlyArray<Change>, logo?: MerchantLogo, analyticsExclusion?: { id: string; excluded: boolean }, paymentDate?: PaymentDateChange) {
   const response = await fetch("/api/edits", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ changes, logo, analyticsExclusion }),
+    body: JSON.stringify({ changes, logo, analyticsExclusion, paymentDate }),
   });
   if (response.status === 401) {
     location.assign("/auth/login");
@@ -143,6 +144,14 @@ function Editor(props: {
   const [excluded, setExcluded] = createSignal(!!props.t.excludedFromAnalytics);
   const exclusionChanged = () => excluded() !== !!props.t.excludedFromAnalytics;
   const expense = () => props.t.flow === "expense";
+  const dateEditable = () => expense() || props.t.flow === "income";
+  const automaticDate = () => props.t.dateBeforeOverride ?? props.t.date;
+  const initialOverride = props.t.dateBeforeOverride ? props.t.date : null;
+  const [dateDraft, setDateDraft] = createSignal<string | null>(initialOverride);
+  const reportDate = () => dateDraft() ?? automaticDate();
+  const setReportDate = (date: string) => setDateDraft(date === automaticDate() ? null : date);
+  const dateChanged = () => dateDraft() !== initialOverride;
+  const dateChange = (): PaymentDateChange | undefined => dateChanged() ? { id: props.t.id, date: dateDraft() } : undefined;
   const busy = () => mode()._tag === "saving" || mode()._tag === "deleting";
   const confirming = () => mode()._tag === "confirmDelete" || mode()._tag === "deleting";
   const [search, setSearch] = createSignal("");
@@ -243,7 +252,7 @@ function Editor(props: {
     if (!step("save")) return;
     clearLogoFailure();
     try {
-      await saveEdits(changes, merchantLogo, exclusionChanged() ? { id: props.t.id, excluded: excluded() } : undefined);
+      await saveEdits(changes, merchantLogo, exclusionChanged() ? { id: props.t.id, excluded: excluded() } : undefined, dateChange());
     } catch {
       step("failed");
       return;
@@ -307,9 +316,9 @@ function Editor(props: {
     return merchantKey({ account: "", kind: "", counterparty }) || counterparty.toLowerCase();
   };
   const submit = () => {
-    if (busy() || logoRead() === "reading") return;
+    if (busy() || logoRead() === "reading" || !isPaymentDate(reportDate())) return;
     if (!expense()) {
-      if (exclusionChanged()) void save([]);
+      if (exclusionChanged() || dateChanged()) void save([]);
       return;
     }
     const { t, data } = props;
@@ -327,7 +336,7 @@ function Editor(props: {
       );
       return;
     }
-    if ((merchantLogo || exclusionChanged()) && !name && chosen() === null && scope() === null) {
+    if ((merchantLogo || exclusionChanged() || dateChanged()) && !name && chosen() === null && scope() === null) {
       void save([], merchantLogo);
       return;
     }
@@ -524,14 +533,21 @@ function Editor(props: {
                   v={accountLabel(props.data, props.t)}
                 />
               </div>
-              <div class="ed-row">
-                <EdRow
-                  icon={<Icon name="calendar" />}
-                  k="Date"
-                  v={longDay(props.t.date, true)}
-                  x={props.t.paid ? `Paid ${longDay(props.t.paid, true)}` : props.t.pending ? "Pending at the bank" : ""}
-                />
-              </div>
+              <Show when={dateEditable()} fallback={<div class="ed-row"><EdRow icon={<Icon name="calendar" />} k="Date" v={longDay(props.t.date, true)} /></div>}>
+                <div class="ed-row ed-date-row">
+                  <span class="ico"><Icon name="calendar" /></span>
+                  <div>
+                    <label class="k" for="ed-payment-date">Reporting date</label>
+                    <input id="ed-payment-date" type="date" min="1000-01-01" max="9999-12-31" required value={reportDate()} disabled={busy()}
+                      onInput={(event) => setReportDate(event.currentTarget.value)} />
+                    <span class="x">{`${props.t.pending ? "Bank date" : "Paid on"} ${longDay(props.t.paid || automaticDate(), true)}`}</span>
+                    <span class="x">Counts toward the selected date, without changing your bank record.</span>
+                    <Show when={dateDraft() !== null}>
+                      <button class="textbtn" type="button" disabled={busy()} onClick={() => setReportDate(automaticDate())}>Reset date</button>
+                    </Show>
+                  </div>
+                </div>
+              </Show>
             </div>
             <label class="ed-row" id="ed-scope-row" hidden={hidden(expense() && same() > 1 && !merchantChanged())}>
               <span class="ico">
@@ -599,7 +615,7 @@ function Editor(props: {
           >
             Back to automatic
           </button>
-          <button class="primary" id="ed-save" type="submit" disabled={busy() || logoRead() === "reading" || (!expense() && !exclusionChanged())}>
+          <button class="primary" id="ed-save" type="submit" disabled={busy() || logoRead() === "reading" || !isPaymentDate(reportDate()) || (!expense() && !exclusionChanged() && !dateChanged())}>
             Save
           </button>
         </div>

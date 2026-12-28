@@ -15,7 +15,7 @@ import {
   shiftMonth,
   withItemChanges,
 } from "#domain/Planning.ts";
-import { monthSpending } from "#domain/Spending.ts";
+import { prepaidAllocationCents, monthSpending } from "#domain/Spending.ts";
 import { Dual, DualText } from "#components/Amount.tsx";
 import { Skeleton } from "#components/Static.tsx";
 import { categoryHref } from "../routes.ts";
@@ -118,7 +118,8 @@ function MonthPlanView(props: { readonly app: AppState; readonly editor: PlanEdi
     const now = status();
     return typeof now === "object" ? now.stale : null;
   };
-  const spending = createMemo(() => monthSpending(props.data().model.txns, "all", month, app.today));
+  const spending = createMemo(() => monthSpending(props.data().model.txns, "all", month, app.today, true));
+  const prepaid = createMemo(() => prepaidAllocationCents(props.data().model.txns, month, app.today));
   const savedItems = () => editor.plan()?.items ?? [];
   const listed = createMemo(() => Map.groupBy(editorItems(savedItems(), editor.itemDrafts()), (item) => item.category));
   // The table follows what is typed, so the totals show a change before it is saved.
@@ -280,6 +281,9 @@ function MonthPlanView(props: { readonly app: AppState; readonly editor: PlanEdi
             </dd>
           </div>
         </dl>
+        <Show when={prepaid() !== 0}>
+          <p class="note"><Dual a={euros(prepaid())} /> recorded and allocated to later dates in this month.</p>
+        </Show>
         <Show when={table().planned === null}>
           <p class="note" id="plan-empty">
             {editable ? "Tap + Plan to set a category budget. Enter 0 to plan no spending." : `No plan was made for ${monthName(month)}.`}

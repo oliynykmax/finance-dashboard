@@ -1420,6 +1420,8 @@ internal class Parity(private val a: MainActivity) {
             row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
         }
         page.addView(row)
+        val prepaid = cents(total, "prepaid")
+        if (prepaid != null && prepaid != 0L) a.metric(page, "Recorded ahead", "Allocated to later dates this month", cost(prepaid))
         val unplanned = cents(total, "unplanned")
         if (unplanned != null && unplanned != 0L) {
             a.metric(page, "Unplanned spending", "", cost(unplanned))
