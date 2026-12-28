@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Override an individual payment’s reporting date from its details, or reset to automatic. Bank dates and balances are preserved; prepaid allocations count toward the chosen month’s budget.
+- Choose a reporting date with an app-themed calendar, including keyboard navigation on web and accessible month and year controls on Android.
 
 ## [1.1.2] - 2026-12-25
 
