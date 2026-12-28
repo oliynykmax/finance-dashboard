@@ -28,9 +28,9 @@ if [[ ! "$FINANCE_ANDROID_HOST" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-
     echo "Invalid Android hostname or package ID." >&2
     exit 2
 fi
-sed -e "s/__HOSTNAME__/$FINANCE_ANDROID_HOST/g" -e "s/__APPLICATION_ID__/$identity/g" AndroidManifest.xml > "$work/AndroidManifest.xml"
+sed -e "s/__HOSTNAME__/$FINANCE_ANDROID_HOST/g" -e "s/__APPLICATION_ID__/$identity/g" -e "s/org\.familyfinance\.app/$identity/g" AndroidManifest.xml > "$work/AndroidManifest.xml"
 cat > "$work/BuildProfile.kt" <<EOF
-package org.familyfinance.app
+package $identity
 internal object BuildProfile {
     const val ORIGIN = "https://$FINANCE_ANDROID_HOST"
     const val PACKAGE_NAME = "$identity"
@@ -42,14 +42,24 @@ if [[ -n "$(find src -type f -name '*.java' -print -quit)" ]]; then
     echo "Android application sources must be Kotlin." >&2
     exit 1
 fi
-mapfile -d '' -t sources < <(find src -type f -name '*.kt' -print0 | sort -z)
+# Preserve the launch and update receiver identities used by existing installations.
+# Compile instance-specific package names in a disposable tree; the public sources stay portable.
+while IFS= read -r -d '' source; do
+    target="$work/$source"
+    mkdir -p "$(dirname "$target")"
+    sed -e "s/org\.familyfinance\.app/$identity/g" "$source" > "$target"
+done < <(find src -type f -name '*.kt' -print0)
+sed -e "s/org\.familyfinance\.app/$identity/g" kotlin-runtime.pro > "$work/kotlin-runtime.pro"
+mapfile -d '' -t sources < <(find "$work/src" -type f -name '*.kt' -print0 | sort -z)
 "$compiler" -jvm-target 17 -no-stdlib -no-reflect -classpath "$jar:$stdlib" -d "$work/app.jar" "${sources[@]}" "$work/BuildProfile.kt"
 java -cp "$tools/lib/d8.jar" com.android.tools.r8.R8 --release --no-data-resources \
-    --min-api 26 --lib "$jar" --lib "$annotations" --pg-conf kotlin-runtime.pro --output "$work/dex" "$work/app.jar" "$stdlib"
+    --min-api 26 --lib "$jar" --lib "$annotations" --pg-conf "$work/kotlin-runtime.pro" --output "$work/dex" "$work/app.jar" "$stdlib"
 (cd "$work/dex";zip -q "$work/base.apk" classes*.dex)
 "$tools/zipalign" -f -p 4 "$work/base.apk" "$work/aligned.apk"
 : "${FINANCE_ANDROID_KEYSTORE:?Set the signing keystore path}"
 : "${FINANCE_ANDROID_PASSFILE:?Set the signing password file path}"
 "$tools/apksigner" sign --ks "$FINANCE_ANDROID_KEYSTORE" --ks-pass "file:$FINANCE_ANDROID_PASSFILE" --out dist/FamilyFinance.apk "$work/aligned.apk"
 "$tools/apksigner" verify --verbose --print-certs dist/FamilyFinance.apk
+"$tools/aapt2" dump badging dist/FamilyFinance.apk > "$work/badging.txt"
+grep -F "launchable-activity: name='$identity.MainActivity'" "$work/badging.txt"
 wc -c dist/FamilyFinance.apk
