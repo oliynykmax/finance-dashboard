@@ -2,7 +2,6 @@ package org.familyfinance.app
 
 import android.R
 import android.app.Dialog
-import android.app.DatePickerDialog
 import android.content.Context
 import android.content.DialogInterface
 import android.content.res.ColorStateList
@@ -270,10 +269,10 @@ internal class PaymentDetail(
 
     private fun pickReportDate() {
         val start = runCatching { LocalDate.parse(reportDate) }.getOrElse { LocalDate.now() }
-        DatePickerDialog(a, { _, year, month, day ->
-            dateDraft = LocalDate.of(year, month + 1, day).toString().takeUnless { it == automaticDate }
+        ReportingDatePicker(a, start) { chosen ->
+            dateDraft = chosen.toString().takeUnless { it == automaticDate }
             details()
-        }, start.year, start.monthValue - 1, start.dayOfMonth).show()
+        }.open()
     }
 
     private fun analyticsSwitch(group: LinearLayout) {
