@@ -2139,18 +2139,76 @@
         outline-offset: -2px;
         border-radius: 12px;
       }
-      .ed-date-row { grid-template-columns: 32px minmax(0, 1fr); }
-      .ed-date-row input {
-        max-width: 100%;
-        min-width: 0;
-        min-height: 36px;
-        margin: 4px 0;
-        padding: 4px 8px;
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        background: var(--sunken);
+      .ed-date-row { grid-template-columns: 32px minmax(0, 1fr); align-items: start; }
+      .report-date-trigger {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-height: 44px;
+        width: 100%;
+        padding: 8px 0;
+        margin: 0;
+        background: none;
+        border: 0;
         color: var(--fg);
         font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .report-date-trigger span { font-size: 18px; font-weight: 600; }
+      .report-date-trigger .i { width: 20px; height: 20px; color: var(--muted-fg); transform: rotate(90deg); }
+      .report-date-trigger[aria-expanded="true"] .i { transform: rotate(-90deg); }
+      .report-calendar {
+        margin: 6px 0 12px -48px;
+        padding: 12px;
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        background: var(--bg);
+      }
+      .report-calendar-nav {
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1fr) 4.5rem 44px;
+        gap: 4px;
+        align-items: center;
+      }
+      .report-calendar-nav select, .report-calendar-nav input {
+        width: 100%; min-width: 0;
+        height: 44px;
+        background: var(--surface);
+        border: 0;
+        border-radius: 12px;
+        padding: 0 6px;
+        font: 600 15px var(--sans);
+        color: var(--fg);
+      }
+      .report-calendar .prev-month .i { transform: rotate(180deg); }
+      .report-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin: 8px 0; }
+      .report-weekday { color: var(--muted-fg); font: 600 11px var(--sans); text-align: center; padding: 8px 0; }
+      .report-day {
+        min-width: 0;
+        min-height: 44px;
+        display: grid;
+        place-items: center;
+        border: 1px solid transparent;
+        border-radius: 12px;
+        background: transparent;
+        color: var(--fg);
+        font: 600 15px var(--sans);
+        cursor: pointer;
+      }
+      .report-day:hover { background: var(--surface); }
+      .report-day[aria-current="date"] { border-color: var(--flow); color: var(--fg); }
+      .report-day[aria-pressed="true"] { background: var(--flow); border-color: var(--flow); color: var(--flow-ink); }
+      .report-calendar-footer { display: flex; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 4px; }
+      .report-calendar-footer button { min-height: 44px; padding: 0 8px; }
+      .report-date-trigger:focus-visible, .report-calendar button:focus-visible, .report-calendar select:focus-visible, .report-calendar input:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 12px; }
+      .report-calendar button:disabled { opacity: .35; cursor: default; }
+      @media (max-width: 360px) {
+        .report-calendar { padding: 6px; }
+        .report-calendar-nav { grid-template-columns: 36px minmax(0, 1fr) 3.8rem 36px; gap: 2px; }
+        .report-calendar-nav .roundbtn { width: 36px; }
+        .report-calendar-grid { gap: 0; }
       }
       .ed-row .k {
         display: block;
