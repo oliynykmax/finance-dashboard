@@ -7,6 +7,7 @@ import { PRIMARY_ID, LEGACY_SECONDARY_ID, OWNER_IDS, household, type ResolvedHou
 
 import { merchantKey } from "./merchant.ts";
 import { monobankTransferPairs } from "./monobank-transfers.ts";
+import { isPaymentDate } from "./payment-date.ts";
 import type { AnalyticsExclusion, Deletion, Edit, Model, RawRow, Rules } from "../app/domain/contracts.ts";
 
 export type { Model, Transaction } from "../app/domain/contracts.ts";
@@ -23,6 +24,7 @@ type Row = Mutable<RawRow> & {
   brand: string;
   domain: string;
   paid?: string;
+  dateBeforeOverride?: string;
   loc?: string;
   city?: string;
   bank_merchant?: string;
@@ -280,7 +282,7 @@ function applyRebook(rows: Row[], rebook: Rules["rebook"], problems: string[]) {
       r.note = o.note;
       if (r.date.startsWith(month)) return;
       const [y = 0, m = 0] = month.split("-").map(Number);
-      r.paid = r.date;
+      r.paid ||= r.date;
       r.date = `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
     });
   }
@@ -744,18 +746,30 @@ export function buildModel(
     "edited",
     "merchantName",
   ];
-  const custom = [...new Set(edits.filter((e) => !e.target.startsWith("name:")).map((e) => e.category))]
+  const subscriptions = detectSubscriptions(rows.filter((r) => !excluded.has(r.id)), generated, rules.merchants);
+  // Report dates are applied only after bank matching, rule selection, and account coverage.
+  const dateEdits = new Map(edits.filter((e) => e.target.startsWith("date:")).map((e) => [e.target.slice(5), e.category]));
+  for (const r of all) {
+    const date = dateEdits.get(r.id);
+    if ((r.flow !== "expense" && r.flow !== "income") || !isPaymentDate(date)) continue;
+    r.dateBeforeOverride = r.date;
+    r.paid ||= r.date;
+    r.date = date;
+  }
+  if (dateEdits.size) { all.sort(order); rows.sort(order); }
+  const custom = [...new Set(edits.filter((e) => e.target.startsWith("row:") || e.target.startsWith("merchant:")).map((e) => e.category))]
     .filter((c) => !SPENDING.includes(c))
     .sort();
   const shown = (r: Row) =>
     ({
       ...Object.fromEntries(keep.map((k) => [k, field(r, k) ?? ""])),
       ...(r.transferFrom ? { transferFrom: r.transferFrom } : {}),
+      ...(r.dateBeforeOverride ? { dateBeforeOverride: r.dateBeforeOverride } : {}),
       ...(excluded.has(r.id) ? { excludedFromAnalytics: true } : {}),
     }) as Model["txns"][number];
   return {
     generated,
-    subscriptions: detectSubscriptions(rows.filter((r) => !excluded.has(r.id)), generated, rules.merchants),
+    subscriptions,
     spending: [...SPENDING, ...custom],
     income: INCOME,
     accounts,

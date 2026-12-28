@@ -77,7 +77,7 @@ export async function payments(finance: Pick<Finance, "categories" | "accounts" 
   let list = tx.filter(
     (t) =>
       (t.unresolved || t.flow !== "offset") &&
-      (!f.reportThrough || (!t.excludedFromAnalytics && t.flow === "expense" && t.date && t.date <= f.reportThrough)) &&
+      (!f.reportThrough || (!t.excludedFromAnalytics && t.flow === "expense" && t.date && t.date <= f.reportThrough && (!t.dateBeforeOverride || t.paid! <= f.reportThrough))) &&
       (!f.owner || t.owner === f.owner) &&
       (!f.month || (t.date || "").startsWith(f.month)) &&
       (!f.category || t.category === f.category) &&
@@ -183,6 +183,7 @@ export async function payments(finance: Pick<Finance, "categories" | "accounts" 
     name: t.unresolved ? "Removed payment" : paymentName(t),
     date: t.date || "",
     paid: t.paid || "",
+    dateBeforeOverride: t.dateBeforeOverride || "",
     category: t.category || t.flow || "",
     amount: t.amount ?? null,
     original: t.amount_orig ?? null,
@@ -246,7 +247,7 @@ export async function analytics(
   const sorted = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1]);
   for (const t of filter) {
     const month = t.date.slice(0, 7);
-    if (t.flow === "expense" && t.date > today) continue;
+    if ((t.flow === "expense" && t.date > today) || (t.dateBeforeOverride && (t.date > today || t.paid > today))) continue;
     if (kind && t.flow === "expense" && (p === "all" || p === month)) {
       scopeSpend -= t.amount;
       if (t.category !== kind) add(siblings, t.category || "Other spending", -t.amount);
@@ -327,6 +328,7 @@ export async function analytics(
         name: shop(t),
         date: t.date,
         paid: t.paid || "",
+        dateBeforeOverride: t.dateBeforeOverride || "",
         category: t.category || "",
         amount: t.amount,
         original: t.amount_orig ?? null,

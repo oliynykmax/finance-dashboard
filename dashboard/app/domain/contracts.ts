@@ -158,6 +158,7 @@ export const Transaction = Schema.Struct({
   merchantName: Schema.optionalKey(Schema.String),
   transferFrom: Schema.optionalKey(Schema.String),
   excludedFromAnalytics: Schema.optionalKey(Schema.Literal(true)),
+  dateBeforeOverride: Schema.optionalKey(Schema.String),
 });
 export type Transaction = typeof Transaction.Type;
 

@@ -3,6 +3,7 @@ import { PRIMARY_ID, SECONDARY_ID, MEMBER_IDS, household, accountFor } from "../
 // edits stay in memory and the banks are never called. The page is bundled again on every load.
 import { join } from "node:path";
 import { helsinkiMonth, isMonth, parsePlanSave, type PlanItem } from "../core/plans.ts";
+import { parsePaymentDateChange, paymentDateEdit } from "../core/payment-date.ts";
 import { parseAnalyticsExclusionChange } from "../worker/analytics-exclusions.ts";
 import { parseDeletedChange } from "../worker/deleted.ts";
 import { parseMerchantLogo } from "../worker/merchant-enrichment.ts";
@@ -203,19 +204,22 @@ const server = Bun.serve({
     },
     "/api/edits": {
       POST: async (req) => {
-        const { changes, logo, analyticsExclusion } = (await req.json()) as {
+        const { changes, logo, analyticsExclusion, paymentDate } = (await req.json()) as {
           changes: Array<{ target: string; category: string | null }>;
           logo?: unknown;
           analyticsExclusion?: unknown;
+          paymentDate?: unknown;
         };
         const parsed = parseMerchantLogo(logo);
         if (logo !== undefined && !parsed) return Response.json({ error: "invalid logo" }, { status: 400 });
         const exclusion = parseAnalyticsExclusionChange(analyticsExclusion);
         if (analyticsExclusion !== undefined && !exclusion) return Response.json({ error: "invalid exclusion" }, { status: 400 });
+        const dateChange = parsePaymentDateChange(paymentDate);
+        if (paymentDate !== undefined && !dateChange) return Response.json({ error: "invalid payment date" }, { status: 400 });
         if (exclusion?.excluded) analyticsExclusions.set(exclusion.id, { id: exclusion.id, email: "family@example.test", at: new Date().toISOString() });
         else if (exclusion) analyticsExclusions.delete(exclusion.id);
         if (parsed) logos.set(parsed.merchant, parsed);
-        for (const { target, category } of changes) {
+        for (const { target, category } of [...changes, ...(dateChange ? [paymentDateEdit(dateChange)] : [])]) {
           if (category === null) edits.delete(target);
           else edits.set(target, { target, category, email: "family@example.test", at: new Date().toISOString() });
         }

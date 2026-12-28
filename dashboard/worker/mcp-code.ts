@@ -5,10 +5,11 @@ import type { Deletion, Model } from "../app/domain/contracts.ts";
 import { helsinkiToday } from "../app/domain/format.ts";
 import { netWorthTotal, type NetWorth } from "../app/domain/NetWorth.ts";
 import { dailyAllowance, planTable } from "../app/domain/Planning.ts";
-import { monthSpending } from "../app/domain/Spending.ts";
+import { monthSpending, prepaidAllocationCents } from "../app/domain/Spending.ts";
 import { helsinkiMonth, isMonth, parsePlanSave, type Plan, type PlanChange, type PlanItem, type PlanItemChange } from "../core/plans.ts";
 import { parseAnalyticsExclusionChange, type AnalyticsExclusionChange } from "./analytics-exclusions.ts";
 import { parseDeletedChange, type DeletedChange } from "./deleted.ts";
+import { parsePaymentDateChange, paymentDateEdit } from "../core/payment-date.ts";
 import { merchantCategoryDefaults, merchantChoices } from "../core/merchant.ts";
 import { checkedMember } from "./household.ts";
 import { execute } from "./sandbox.ts";
@@ -59,7 +60,8 @@ type Flow = "expense" | "income" | "transfer" | "offset";
 interface Transaction {
   id: string;              // "row:" + id is a category-change target for this one payment
   date: string;            // YYYY-MM-DD; the month it counts in (see paid)
-  paid: string;            // the real payment date when a rule moved it to another month, else ""
+  paid: string;            // the real payment date when its report date differs or has been overridden, else ""
+  dateBeforeOverride?: string; // automatic report date before the manual override; clear restores it
   account: string;         // account ID from accounts()
   owner: Who;
   amount: number;          // EUR, negative = money out
@@ -93,7 +95,7 @@ interface PlanCategory {
   set: number | null;         // the amount typed for the category itself; savePlan changes edit this
   items: PlanItem[];          // named expenses planned inside the category, in the order they were added
   planned: number | null;     // the budget: set, else the sum of items, else null
-  actual: number;             // household spending so far (refunds netted), like the dashboard's Planning page
+  actual: number;             // household spending including recorded future allocations, like Planning
   left: number | null;        // planned - actual; negative when over
   dailyAllowance: number | null; // cents per remaining day including today, rounded down for everyday categories with a positive balance, otherwise null
   unallocated: number | null; // set - sum of items, when both exist
@@ -104,7 +106,7 @@ interface MonthPlan {
   editable: boolean;          // false for months before the current reporting month
   unit: "cents";
   categories: PlanCategory[]; // dashboard order, then other categories with a plan, item or spending
-  total: { planned: number | null; actual: number; left: number | null; unplanned: number }; // each category counted once
+  total: { planned: number | null; actual: number; left: number | null; unplanned: number; prepaid?: number }; // prepaid is included in actual
 }
 type PlanItemChange =
   | { category: string; id: string; name: string; cents: number } // add, or edit the item with this id
@@ -165,8 +167,8 @@ declare const finance: {
   setMerchantName(change: { id: string; name: string | null }): Promise<{ saved: true }>;
   /** Change a category like the dashboard's Payments tab. target is "row:<id>" or "merchant:<merchant>"; null clears it. Needs finance:write. */
   setCategory(change: { target: string; category: string | null }): Promise<{ saved: true }>;
-  /** Save category and merchant choices in one atomic edit. Targets: row:<id>, name:<id>, merchant:<key>. Null clears an override. Needs finance:write. */
-  savePaymentEdits(changes: Array<{ target: string; category: string | null }> | { changes: Array<{ target: string; category: string | null }>; analyticsExclusion?: { id: string; excluded: boolean } }): Promise<{ saved: true }>;
+  /** Save category, merchant, exclusion and/or one payment report date in one atomic edit. Targets: row:<id>, name:<id>, merchant:<key>. paymentDate.date is YYYY-MM-DD or null to reset; original bank date and balances stay intact. Needs finance:write. */
+  savePaymentEdits(changes: Array<{ target: string; category: string | null }> | { changes: Array<{ target: string; category: string | null }>; analyticsExclusion?: { id: string; excluded: boolean }; paymentDate?: { id: string; date: string | null } }): Promise<{ saved: true }>;
   /** Payments deleted on the dashboard's Payments tab, newest payment first, then unresolved deletion records. deletedBy is the email that deleted it, deletedAt an ISO time. */
   deletedPayments(): Promise<DeletedPayment[]>;
   /** Delete one spending payment like the dashboard (it then counts nowhere; its category and name edits are kept), or restore a deleted one with deleted: false. Reversible. Needs finance:write. */
@@ -191,11 +193,12 @@ async () => {
   return Object.entries(by).map(([category, eur]) => ({ category, eur: Math.round(eur * 100) / 100 })).sort((a, b) => b.eur - a.eur);
 }`;
 
-/** The Planning page's table for a saved month: household spending up to today, every amount in cents. */
+/** Planning table: spending through today plus recorded allocations to later report dates, in cents. */
 function planView(model: Model, month: string, saved: SavedPlan) {
   const today = helsinkiToday();
   const plans = new Map(saved.plans.map((p) => [p.category, p.cents]));
-  const table = planTable(model.spending, plans, monthSpending(model.txns, "all", month, today), saved.items);
+  const prepaid = prepaidAllocationCents(model.txns, month, today);
+  const table = planTable(model.spending, plans, monthSpending(model.txns, "all", month, today, true), saved.items);
   return {
     month,
     today,
@@ -206,7 +209,7 @@ function planView(model: Model, month: string, saved: SavedPlan) {
       dailyAllowance: dailyAllowance(row, month, today),
       items: row.items.map(({ id, name, cents }) => ({ id, name, cents })),
     })),
-    total: { planned: table.planned, actual: table.actual, left: table.left, unplanned: table.unplanned },
+    total: { planned: table.planned, actual: table.actual, left: table.left, unplanned: table.unplanned, ...(prepaid ? { prepaid } : {}) },
   };
 }
 
@@ -385,12 +388,14 @@ export function financeFunctions(
       write();
       dashboard();
       if (!api.savePaymentEdits) throw new Error("Payment editing is unavailable");
-      const envelope = !Array.isArray(input) && input && typeof input === "object" ? input as { changes?: unknown; analyticsExclusion?: unknown } : null;
+      const envelope = !Array.isArray(input) && input && typeof input === "object" ? input as { changes?: unknown; analyticsExclusion?: unknown; paymentDate?: unknown } : null;
       const items = envelope ? envelope.changes : input;
       const exclusion = parseAnalyticsExclusionChange(envelope?.analyticsExclusion);
-      if (!Array.isArray(items) || (!items.length && !exclusion) || items.length > 3 ||
-          (envelope?.analyticsExclusion !== undefined && !exclusion)) throw new Error("Expected one to three edits");
+      const dateChange = parsePaymentDateChange(envelope?.paymentDate);
+      if (!Array.isArray(items) || (!items.length && !exclusion && !dateChange) || items.length > 3 ||
+          (envelope?.analyticsExclusion !== undefined && !exclusion) || (envelope?.paymentDate !== undefined && !dateChange)) throw new Error("Invalid payment edits");
       if (exclusion && !(await load()).txns.some((t) => t.id === exclusion.id)) throw new Error("Payment not found");
+      if (dateChange && !(await load()).txns.some((t) => t.id === dateChange.id && (t.flow === "expense" || t.flow === "income"))) throw new Error("Payment not found");
       const targets = new Set<string>();
       const changes: PaymentEdit[] = items.map((item: unknown) => {
         const { target, category } = (item ?? {}) as {
@@ -409,6 +414,7 @@ export function financeFunctions(
         targets.add(target);
         return { target, category: category === null ? null : category.trim() };
       });
+      if (dateChange) changes.push(paymentDateEdit(dateChange));
       if (exclusion) await api.savePaymentEdits(changes, email, exclusion);
       else await api.savePaymentEdits(changes, email);
       model = undefined;

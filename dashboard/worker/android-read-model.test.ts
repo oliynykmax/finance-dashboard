@@ -101,6 +101,18 @@ describe("Android's revision-guarded ledger", () => {
     expect((await load()).txns).toHaveLength(0);
   });
 
+  test("reporting date saves and resets invalidate the cached model without changing account coverage", async () => {
+    const { db, load } = fixture();
+    const before = await load();
+    db.run("INSERT INTO edits VALUES (?,?,?,?)", [`date:${txn.id}`, "2027-01-10", "fixture@example.test", day]);
+    const after = await load();
+    expect(after.txns[0]).toMatchObject({date: "2027-01-10", paid: day, dateBeforeOverride: day});
+    expect(after.accounts).toEqual(before.accounts);
+    expect(await load()).toBe(after);
+    db.run("DELETE FROM edits WHERE target=?", [`date:${txn.id}`]);
+    expect(await load()).toEqual(before);
+  });
+
   test("analytics exclusions invalidate the cached ledger without changing raw rows or independent edits", async () => {
     const { db, load } = fixture();
     const before = await load();
