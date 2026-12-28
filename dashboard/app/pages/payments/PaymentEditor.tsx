@@ -10,6 +10,7 @@ import { SearchIcon } from "#components/Static.tsx";
 import type { Query } from "#queries/DashboardData.ts";
 import { CategoryCircle, Circle, Icon } from "./Icons.tsx";
 import { merchantCategoryDefaults, merchantChoices, merchantKey } from "../../../core/merchant.ts";
+import { ReportingDatePicker } from "./ReportingDatePicker.tsx";
 import { accountLabel, bankLogoSrc, longDay, MEMBERS } from "./payments.ts";
 import { type EditorEvent, type EditorMode, editing, type PickerKind, nextMode } from "./editorMode.ts";
 
@@ -372,6 +373,10 @@ function Editor(props: {
       // Escape closes the picker or the delete question first. The dialog closes either way, as the browser closes it.
       onCancel={(event) => {
         if (busy()) event.preventDefault();
+        else if (dialog?.querySelector<HTMLButtonElement>('.report-date-trigger[aria-expanded="true"]')) {
+          event.preventDefault();
+          dialog.querySelector<HTMLButtonElement>('.report-date-trigger[aria-expanded="true"]')?.click();
+        }
         else if (picker()) { event.preventDefault(); closePicker(); }
         else if (mode()._tag === "confirmDelete") { event.preventDefault(); cancelDelete(); }
         else props.close();
@@ -537,11 +542,10 @@ function Editor(props: {
                 <div class="ed-row ed-date-row">
                   <span class="ico"><Icon name="calendar" /></span>
                   <div>
-                    <label class="k" for="ed-payment-date">Reporting date</label>
-                    <input id="ed-payment-date" type="date" min="1000-01-01" max="9999-12-31" required value={reportDate()} disabled={busy()}
-                      onInput={(event) => setReportDate(event.currentTarget.value)} />
-                    <span class="x">{`${props.t.pending ? "Bank date" : "Paid on"} ${longDay(props.t.paid || automaticDate(), true)}`}</span>
-                    <span class="x">Counts toward the selected date, without changing your bank record.</span>
+                    <span class="k">Reporting date</span>
+                    <ReportingDatePicker value={reportDate()} disabled={busy()} choose={setReportDate}>
+                      <span class="x">{`${props.t.pending ? "Bank date" : "Paid on"} ${longDay(props.t.paid || automaticDate(), true)}`}</span>
+                    </ReportingDatePicker>
                     <Show when={dateDraft() !== null}>
                       <button class="textbtn" type="button" disabled={busy()} onClick={() => setReportDate(automaticDate())}>Reset date</button>
                     </Show>
