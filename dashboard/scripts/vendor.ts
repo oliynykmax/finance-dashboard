@@ -5,8 +5,7 @@ const names = {
   "d3.js": "d3/dist/d3.min.js",
   "leaflet.js": "leaflet/dist/leaflet.js",
   "leaflet.css": "leaflet/dist/leaflet.css",
-  "leaflet.markercluster.js": "leaflet.markercluster/dist/leaflet.markercluster.js",
-  "MarkerCluster.css": "leaflet.markercluster/dist/MarkerCluster.css",
+  "leaflet.markercluster.js": "leaflet.markercluster/dist/leaflet.markercluster-global.js",
   "images/layers.png": "leaflet/dist/images/layers.png",
   "images/layers-2x.png": "leaflet/dist/images/layers-2x.png",
   "images/marker-icon.png": "leaflet/dist/images/marker-icon.png",
@@ -16,7 +15,7 @@ const names = {
   "jetbrains.woff2": "@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2",
   "d3-LICENSE.txt": "d3/LICENSE",
   "leaflet-LICENSE.txt": "leaflet/LICENSE",
-  "leaflet.markercluster-LICENSE.txt": "leaflet.markercluster/MIT-LICENCE.txt",
+  "leaflet.markercluster-LICENSE.txt": "../licenses/leaflet.markercluster-LICENSE.txt",
   "schibsted-LICENSE.txt": "@fontsource-variable/schibsted-grotesk/LICENSE",
   "jetbrains-LICENSE.txt": "@fontsource-variable/jetbrains-mono/LICENSE",
 } as const;

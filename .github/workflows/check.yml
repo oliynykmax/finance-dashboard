@@ -15,7 +15,7 @@ jobs:
       run:
         working-directory: dashboard
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
@@ -42,6 +42,8 @@ jobs:
       - run: bun run test:worker-bundle
       - run: bunx playwright-core install --with-deps chromium
       - run: bun run test:smoke
+      - if: matrix.profile == 'default'
+        run: bun scripts/map-smoke.ts
       - name: Scan source history for secrets
         if: matrix.profile == 'default'
         run: |
@@ -52,8 +54,8 @@ jobs:
   android:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
